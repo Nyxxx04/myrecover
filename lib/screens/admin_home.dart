@@ -7,7 +7,6 @@ import '../models/item.dart';
 import '../services/claim_service.dart';
 import '../services/item_service.dart';
 import '../services/match_watcher.dart';
-import '../services/notifier.dart';
 import '../services/update_service.dart';
 import '../theme.dart';
 import '../widgets/ai_widgets.dart';
@@ -18,6 +17,7 @@ import 'admin_edit_screen.dart';
 import 'item_form.dart';
 import '../widgets/animations.dart';
 import '../widgets/app_menu.dart';
+import '../widgets/notification_prompt.dart';
 import '../widgets/glass.dart';
 
 class AdminHome extends StatefulWidget {
@@ -44,7 +44,11 @@ class _AdminHomeState extends State<AdminHome> {
     super.initState();
     _startWatching();
     _monthlyCleanup();
-    WidgetsBinding.instance.addPostFrameCallback((_) => UpdateService.checkAndPrompt(context));
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // One prompt at a time: the update sheet first, then the notification note.
+      await UpdateService.checkAndPrompt(context);
+      if (mounted) await askForNotifications(context);
+    });
   }
 
   Future<void> _monthlyCleanup() async {
@@ -63,7 +67,6 @@ class _AdminHomeState extends State<AdminHome> {
   /// Admins can report found items too, so their phone also judges claims
   /// and gets match notifications (now and in the background).
   Future<void> _startWatching() async {
-    await Notifier.requestPermission();
     await scheduleBackgroundChecks();
     await MatchWatcher.run();
   }

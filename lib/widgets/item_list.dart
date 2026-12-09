@@ -27,6 +27,7 @@ class FilteredItemList extends StatefulWidget {
     this.history,
     this.aiSearch = false,
     this.header,
+    this.empty,
   });
 
   final Stream<List<Item>> stream;
@@ -38,6 +39,10 @@ class FilteredItemList extends StatefulWidget {
 
   /// Shown above the search box, e.g. an admin tool button.
   final Widget? header;
+
+  /// Shown instead of [emptyText] while there are no items at all, e.g. a
+  /// welcome with a button for a new user.
+  final Widget? empty;
 
   @override
   State<FilteredItemList> createState() => _FilteredItemListState();
@@ -257,6 +262,7 @@ class _FilteredItemListState extends State<FilteredItemList> {
   }
 
   Widget _buildList(List<Item> all) {
+    if (all.isEmpty && widget.empty != null && _query.isEmpty) return widget.empty!;
     final items = _filter == 'all' ? all : all.where((i) => i.type == _filter).toList();
     final recommender = ItemRecommender(all);
     final entries = <Object>[]; // a String is a section header, an Item is a card

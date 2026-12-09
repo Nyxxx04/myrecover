@@ -25,16 +25,30 @@ class Notifier {
     _ready = true;
   }
 
+  static AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+
+  /// Whether notifications may be shown (true where it can't be checked).
+  static Future<bool> isEnabled() async {
+    await init();
+    try {
+      return await _android?.areNotificationsEnabled() ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// Asks for permission on Android 13+ (no-op elsewhere).
   static Future<void> requestPermission() async {
     await init();
-    await _plugin
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
+    await _android?.requestNotificationsPermission();
   }
 
   static Future<void> show(String key, String title, String body) async {
     await init();
+    // Sent before, e.g. on this account before the app was reinstalled: the
+    // inbox remembers it even when the app's local memory was wiped.
+    if (await InboxService.instance.has(key)) return;
     await _plugin.show(id: key.hashCode & 0x7fffffff, title: title, body: body, notificationDetails: _details);
     await InboxService.instance.add(key, title, body);
   }

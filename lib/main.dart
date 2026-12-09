@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'background.dart';
 import 'firebase_options.dart';
@@ -89,7 +92,7 @@ class AuthGate extends StatelessWidget {
               }
               return _fade(
                 user == null
-                    ? const _Loading(key: ValueKey('profile-loading'))
+                    ? const _Loading(key: ValueKey('profile-loading'), canCancel: true)
                     : user.isAdmin
                     ? AdminHome(key: ValueKey('admin-${user.uid}'), user: user)
                     : UserHome(key: ValueKey('user-${user.uid}'), user: user),
@@ -114,19 +117,70 @@ Widget _fade(Widget child) => AnimatedSwitcher(
   child: child,
 );
 
-class _Loading extends StatelessWidget {
-  const _Loading({super.key});
+/// Startup screen: the brand on green, like the login screen it usually hands
+/// over to. Cancel (sign out) appears only if loading the profile gets stuck.
+class _Loading extends StatefulWidget {
+  const _Loading({super.key, this.canCancel = false});
+  final bool canCancel;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CircularProgressIndicator(),
-          const SizedBox(height: 24),
-          TextButton(onPressed: AuthService.instance.logout, child: const Text('Cancel')),
-        ],
+  State<_Loading> createState() => _LoadingState();
+}
+
+class _LoadingState extends State<_Loading> {
+  Timer? _timer;
+  bool _showCancel = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.canCancel) {
+      _timer = Timer(const Duration(seconds: 8), () {
+        if (mounted) setState(() => _showCancel = true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light,
+    child: Scaffold(
+      backgroundColor: brandGreen,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              '📦 MyRecover',
+              style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            const Text('Lost & Found', style: TextStyle(color: Colors.white70)),
+            const SizedBox(height: 36),
+            const SizedBox.square(
+              dimension: 26,
+              child: CircularProgressIndicator(strokeWidth: 2.5, color: brandGreenLight),
+            ),
+            AnimatedOpacity(
+              opacity: _showCancel ? 1 : 0,
+              duration: const Duration(milliseconds: 300),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: TextButton(
+                  onPressed: _showCancel ? AuthService.instance.logout : null,
+                  style: TextButton.styleFrom(foregroundColor: Colors.white70),
+                  child: const Text('Taking too long? Sign out'),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

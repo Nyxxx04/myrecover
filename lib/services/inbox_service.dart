@@ -49,6 +49,19 @@ class InboxService {
     }
   }
 
+  /// Whether a notification with [key] was already sent to the signed-in user.
+  /// The inbox lives in Firestore, so this survives reinstalling the app or a
+  /// new phone (the app's own memory of what it sent does not).
+  Future<bool> has(String key) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return false;
+    try {
+      return (await _inbox(uid).doc(key).get()).exists;
+    } catch (_) {
+      return false; // can't check: better to notify than to miss it
+    }
+  }
+
   Future<void> markRead(String uid, Iterable<String> ids) async {
     final batch = FirebaseFirestore.instance.batch();
     for (final id in ids) {
