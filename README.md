@@ -82,7 +82,3 @@ Everything runs inside the app: it calls Gemini directly and uses Firestore for 
 - It compares your open reports with new opposite reports (a quick text filter first, then Gemini on the best few) and notifies you when the score is 75 or more. Pairs are only checked once.
 - On items you found, it judges pending ownership claims with AI and notifies you of a verified owner; claimants are notified of the result.
 - iOS limits background work heavily, so this is reliable on Android only. Instant push would need a server (for example Firebase Cloud Functions on the paid plan).
-
-### Security note
-
-The Gemini key ships inside the app, so someone could extract it from the APK. That is fine for a project or demo. For a public release, switch to Firebase AI Logic with App Check, which keeps the key out of the app.
