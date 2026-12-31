@@ -30,9 +30,9 @@ class Gemini {
   /// Models that rejected `thinkingConfig`; they are called without it.
   static final _noThinking = <String>{};
 
-  static Iterable<String> _availableModels() {
+  static Iterable<String> _availableModels(List<String> models) {
     final now = DateTime.now();
-    return geminiModels.where((m) => !(_coolUntil[m]?.isAfter(now) ?? false));
+    return models.where((m) => !(_coolUntil[m]?.isAfter(now) ?? false));
   }
 
   static void _coolDown(String model, int status) {
@@ -50,14 +50,14 @@ class Gemini {
     'inlineData': {'mimeType': mimeType, 'data': base64},
   };
 
-  /// [budget] is how long all models together get. [thinkingLevel] 'minimal'
-  /// suits simple extraction; harder judgements (fake reports) use 'low'.
+  /// [budget] is how long all models together get. [models] overrides the
+  /// order models are tried in.
   static Future<Map<String, dynamic>> json(
     String system,
     List<Map<String, dynamic>> parts,
     Map<String, dynamic> schema, {
     Duration budget = const Duration(seconds: 30),
-    String thinkingLevel = 'minimal',
+    List<String> models = geminiModels,
   }) async {
     if (geminiApiKey.isEmpty || geminiApiKey.startsWith('PASTE')) {
       throw AiException('AI is not set up yet (add your Gemini key in lib/ai_config.dart).');
@@ -66,7 +66,7 @@ class Gemini {
     final geminiTime = budget - _groqTime < const Duration(seconds: 12)
         ? const Duration(seconds: 12)
         : budget - _groqTime;
-    return await _askGemini(system, parts, schema, DateTime.now().add(geminiTime), thinkingLevel) ??
+    return await _askGemini(system, parts, schema, DateTime.now().add(geminiTime), models) ??
         await _askGroq(system, parts, schema) ??
         (throw AiException('The AI service is busy right now. Please try again in a moment.'));
   }
@@ -78,7 +78,7 @@ class Gemini {
     List<Map<String, dynamic>> parts,
     Map<String, dynamic> schema,
     DateTime deadline,
-    String thinkingLevel,
+    List<String> models,
   ) async {
     String body(bool thinking) => jsonEncode({
       'systemInstruction': {
@@ -90,12 +90,12 @@ class Gemini {
       'generationConfig': {
         'responseMimeType': 'application/json',
         'responseJsonSchema': schema,
-        // Long "thinking" only adds delay, so keep it to what the task needs.
-        if (thinking) 'thinkingConfig': {'thinkingLevel': thinkingLevel},
+        // Long "thinking" only adds delay.
+        if (thinking) 'thinkingConfig': {'thinkingLevel': 'minimal'},
       },
     });
 
-    for (final model in _availableModels()) {
+    for (final model in _availableModels(models)) {
       final remaining = deadline.difference(DateTime.now());
       if (remaining <= Duration.zero) return null;
       final thinking = !_noThinking.contains(model);
@@ -123,7 +123,7 @@ class Gemini {
       if (res.statusCode == 400 && thinking && res.body.contains('thinking')) {
         _noThinking.add(model);
         // Same model again, without thinkingConfig.
-        return _askGemini(system, parts, schema, deadline, thinkingLevel);
+        return _askGemini(system, parts, schema, deadline, models);
       }
       if (res.statusCode >= 400) {
         throw AiException('AI request failed: ${(data['error'] as Map?)?['message'] ?? 'HTTP ${res.statusCode}'}');

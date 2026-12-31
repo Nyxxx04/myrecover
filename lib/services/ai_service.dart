@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show compute;
+import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart';
 
 import '../models/item.dart';
@@ -279,16 +281,20 @@ class AiService {
     for (final i in recent) {
       perReporter.update(i.userId, (n) => n + 1, ifAbsent: () => 1);
     }
-    var photos = 0;
+    // Small copies of the photos: at 384px Gemini reads each as one tile, so
+    // the request is a fraction of the size and comes back much faster.
+    final withPhoto = recent.where((i) => i.imageBase64?.isNotEmpty ?? false).take(_moderatePhotos).toList();
+    final small = await compute(_shrinkPhotos, [for (final i in withPhoto) i.imageBase64!]);
+    final photoOf = {for (var k = 0; k < withPhoto.length; k++) withPhoto[k].id: small[k]};
     final parts = [
       Gemini.text('Today is ${_date.format(DateTime.now())}. The reports, newest first:'),
       for (final i in recent) ...[
         Gemini.text(
           '<item>${jsonEncode({'id': i.id, 'type': i.type, 'title': i.title, 'category': i.category, 'description': i.description, 'location': i.location, 'event_date': _date.format(i.date), 'posted': i.createdAt == null ? '' : DateFormat('yyyy-MM-dd HH:mm').format(i.createdAt!), 'reporter': i.reporter, 'reporter_id': i.userId, 'reports_by_this_reporter': perReporter[i.userId], 'contact': i.contact, 'has_photo': i.imageBase64?.isNotEmpty ?? false})}</item>',
         ),
-        if ((i.imageBase64?.isNotEmpty ?? false) && photos++ < _moderatePhotos) ...[
+        if (photoOf[i.id] != null) ...[
           Gemini.text('Photo of ${i.id}:'),
-          Gemini.image(i.imageBase64!),
+          Gemini.image(photoOf[i.id]!),
         ],
       ],
     ];
@@ -326,10 +332,29 @@ class AiService {
         },
       }),
       budget: const Duration(seconds: 90),
-      thinkingLevel: 'low',
+      // Flash-lite answers this in about 2 s, the larger models take 30-50 s.
+      models: const ['gemini-flash-lite-latest', 'gemini-3.6-flash', 'gemini-flash-latest'],
     );
     final flags = [for (final f in res['flags'] as List) AiFlag(f as Map<String, dynamic>)];
     return flags.where((f) => f.confidence >= 50).toList()..sort((a, b) => b.confidence.compareTo(a.confidence));
+  }
+
+  /// Runs in a background isolate. A photo that can't be decoded is sent as is.
+  static List<String> _shrinkPhotos(List<String> photos) => [
+    for (final b64 in photos) _shrink(b64),
+  ];
+
+  static String _shrink(String b64) {
+    try {
+      final decoded = img.decodeImage(base64Decode(b64));
+      if (decoded == null) return b64;
+      final resized = decoded.width >= decoded.height
+          ? img.copyResize(decoded, width: decoded.width > 384 ? 384 : decoded.width)
+          : img.copyResize(decoded, height: decoded.height > 384 ? 384 : decoded.height);
+      return base64Encode(img.encodeJpg(resized, quality: 75));
+    } catch (_) {
+      return b64;
+    }
   }
 
   List<Map<String, dynamic>> _itemParts(Item i) => [

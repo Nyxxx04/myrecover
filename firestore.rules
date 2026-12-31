@@ -28,7 +28,7 @@ service cloud.firestore {
     // Who may use the app. For UiTM students only, use isVerifiedStudent() here
     // and set studentsOnly = true in lib/app_config.dart.
     function member() {
-      return isVerifiedAccount() || isAdmin();
+      return isVerifiedStudent() || isAdmin();
     }
 
     // Profiles. New accounts are always 'user' (created on first Google sign-in);

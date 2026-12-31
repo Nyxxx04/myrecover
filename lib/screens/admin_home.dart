@@ -116,6 +116,7 @@ class _AdminHomeState extends State<AdminHome> {
         ),
         body: FadeIndexedStack(
           index: _tab,
+          onSwipe: (i) => setState(() => _tab = i),
           children: [
             _Dashboard(stream: _statsItems, returned: _returnedCount),
             FilteredItemList(

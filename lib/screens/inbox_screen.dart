@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/app_user.dart';
+import '../models/item.dart';
 import '../services/inbox_service.dart';
 import '../services/item_service.dart';
 import '../theme.dart';
@@ -40,15 +41,31 @@ class _InboxScreenState extends State<InboxScreen> {
   /// `match:mineId:otherId` entries point at the other person's report.
   static String? _matchedItemId(InboxEntry e) => e.id.startsWith('match:') ? e.id.split(':').last : null;
 
+  /// `claim:<itemId>_<uid>:approved` entries reopen the claim with its handover QR.
+  static String? _approvedItemId(InboxEntry e) =>
+      e.id.startsWith('claim:') && e.id.endsWith(':approved') ? e.id.split(':')[1].split('_').first : null;
+
+  Future<void> _openClaim(String itemId) async {
+    final item = await _listedItem(itemId, 'This item was already handed over.');
+    if (item != null && mounted) showClaim(context, item, widget.user);
+  }
+
+  /// The item behind a notification, or null (with a message) once it has
+  /// been returned or removed.
+  Future<Item?> _listedItem(String itemId, String goneMessage) async {
+    final item = await ItemService.instance.itemById(itemId);
+    if (!mounted) return null;
+    if (item == null || item.status != 'pending') {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(goneMessage)));
+      return null;
+    }
+    return item;
+  }
+
   /// Shows the matched report with its "This is mine" / "I found this" button.
   Future<void> _openMatch(String itemId) async {
-    final item = await ItemService.instance.itemById(itemId);
-    if (!mounted) return;
-    if (item == null || item.status != 'pending') {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('This report is no longer listed. It may already be returned.')));
-      return;
-    }
+    final item = await _listedItem(itemId, 'This report is no longer listed. It may already be returned.');
+    if (item == null || !mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -102,6 +119,8 @@ class _InboxScreenState extends State<InboxScreen> {
       itemCount: entries.length,
       itemBuilder: (context, i) {
         final entry = entries[i];
+        final matchId = _matchedItemId(entry);
+        final claimItemId = _approvedItemId(entry);
         return AnimatedEntry(
           key: ValueKey(entry.id),
           index: i,
@@ -117,7 +136,11 @@ class _InboxScreenState extends State<InboxScreen> {
                 side: _fresh.contains(entry.id) ? BorderSide(color: context.brandText, width: 1.5) : BorderSide.none,
               ),
               child: InkWell(
-                onTap: _matchedItemId(entry) == null ? null : () => _openMatch(_matchedItemId(entry)!),
+                onTap: matchId != null
+                    ? () => _openMatch(matchId)
+                    : claimItemId != null
+                    ? () => _openClaim(claimItemId)
+                    : null,
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -133,10 +156,10 @@ class _InboxScreenState extends State<InboxScreen> {
                           style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                       ],
-                      if (_matchedItemId(entry) != null) ...[
+                      if (matchId != null || claimItemId != null) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'Tap to view the item →',
+                          matchId != null ? 'Tap to view the item →' : 'Tap to show your QR code →',
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.aiText),
                         ),
                       ],

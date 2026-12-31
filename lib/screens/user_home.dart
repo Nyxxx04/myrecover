@@ -93,6 +93,7 @@ class _UserHomeState extends State<UserHome> {
         ),
         body: FadeIndexedStack(
           index: _tab,
+          onSwipe: (i) => setState(() => _tab = i),
           children: [
             FilteredItemList(
               stream: _myItems,

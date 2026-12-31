@@ -11,10 +11,13 @@ const motionSlow = Duration(milliseconds: 700);
 /// drifting in from the side of the tab it is on (right when moving right).
 /// Every child stays alive, so tabs keep their state.
 class FadeIndexedStack extends StatefulWidget {
-  const FadeIndexedStack({super.key, required this.index, required this.children});
+  const FadeIndexedStack({super.key, required this.index, required this.children, this.onSwipe});
 
   final int index;
   final List<Widget> children;
+
+  /// Called with the next or previous index when the user swipes sideways.
+  final ValueChanged<int>? onSwipe;
 
   @override
   State<FadeIndexedStack> createState() => _FadeIndexedStackState();
@@ -63,7 +66,7 @@ class _FadeIndexedStackState extends State<FadeIndexedStack> with SingleTickerPr
         // The old page is gone in the first 40%; the new one fades in from 20%.
         final out = Curves.easeIn.transform((t / 0.4).clamp(0.0, 1.0));
         final inT = Curves.easeOutCubic.transform(((t - 0.2) / 0.8).clamp(0.0, 1.0));
-        return Stack(
+        final stack = Stack(
           fit: StackFit.expand,
           children: [
             for (var i = 0; i < widget.children.length; i++)
@@ -72,6 +75,18 @@ class _FadeIndexedStackState extends State<FadeIndexedStack> with SingleTickerPr
               else
                 _page(i, visible: sliding && i == _previous, opacity: 1 - out, dx: -_direction * _drift * out),
           ],
+        );
+        if (widget.onSwipe == null) return stack;
+        // Horizontal scrollers inside a page (chips, photos) win their own drags.
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v.abs() < 300) return;
+            final next = widget.index + (v < 0 ? 1 : -1);
+            if (next >= 0 && next < widget.children.length) widget.onSwipe!(next);
+          },
+          child: stack,
         );
       },
     );

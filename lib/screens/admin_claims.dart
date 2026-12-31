@@ -6,6 +6,7 @@ import '../services/claim_service.dart';
 import '../services/match_watcher.dart';
 import '../theme.dart';
 import '../widgets/animations.dart';
+import '../widgets/item_list.dart' show confirmDialog;
 import 'admin_edit_screen.dart';
 import 'handover_scan_screen.dart';
 import '../widgets/glass.dart';
@@ -45,7 +46,9 @@ class _AdminClaimsState extends State<AdminClaims> {
       if (picked == null) return;
       close = picked;
     }
-    if (!approve && !await _confirm('Dismiss the claim by ${claim.claimantName}?', 'Dismiss')) {
+    if (!approve &&
+        (!mounted ||
+            !await confirmDialog(context, 'Dismiss the claim by ${claim.claimantName}?', confirmLabel: 'Dismiss'))) {
       return;
     }
     setState(() => _busy.addAll([claim.id, ...close.map((c) => c.id)]));
@@ -137,19 +140,6 @@ class _AdminClaimsState extends State<AdminClaims> {
           );
         },
       );
-
-  Future<bool> _confirm(String message, String action) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          content: Text(message),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
-          ],
-        ),
-      ) ??
-      false;
 
   @override
   Widget build(BuildContext context) {
